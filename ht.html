@@ -1,0 +1,245 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Show Password Info (local JSON)</title>
+  <style>
+    /* --- Base / layout --- */
+    :root{
+      --bg:#d1d6cb;
+      --card:#ffffff;
+      --muted:#6b6b6b;
+      --accent:#2563eb;
+      --success:#16a34a;
+      --danger:#ef4444;
+      --glass: rgba(255,255,255,0.6);
+      --radius:12px;
+    }
+
+    html,body{
+      height:100%;
+      margin:0;
+      font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+      background:
+        radial-gradient(circle at 10% 10%, rgba(255,255,255,0.35), transparent 8%),
+        linear-gradient(180deg, #f3f6f3 0%, var(--bg) 100%);
+      color:#111827;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    body {
+      max-width:880px;
+      margin:32px auto;
+      padding:28px;
+      box-sizing:border-box;
+    }
+
+    /* --- Header --- */
+    h2 {
+      margin:0 0 8px 0;
+      font-size:1.5rem;
+      letter-spacing:-0.2px;
+    }
+    p { color:var(--muted); margin-top:6px; line-height:1.45; }
+
+    /* --- Controls row --- */
+    #fileInput { display:none; /* keep your existing inline rule */ }
+    .controls {
+      display:flex;
+      gap:12px;
+      align-items:center;
+      margin-top:14px;
+      flex-wrap:wrap;
+    }
+
+    button#pick {
+      appearance:none;
+      border:0;
+      background: linear-gradient(180deg,var(--accent), #1e40af);
+      color: #fff;
+      padding:10px 14px;
+      border-radius:10px;
+      font-weight:600;
+      box-shadow: 0 6px 18px rgba(37,99,235,0.18);
+      cursor:pointer;
+      transition:transform .12s ease, box-shadow .12s ease, opacity .12s;
+    }
+    button#pick:active { transform:translateY(1px) scale(.998); }
+    button#pick[disabled]{ opacity:.6; cursor:not-allowed; box-shadow:none; }
+
+    /* --- Drop target --- */
+    .box {
+      padding:20px;
+      border:2px dashed rgba(0,0,0,0.12);
+      border-radius:var(--radius);
+      text-align:center;
+      background: linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.35));
+      box-shadow: 0 6px 24px rgba(10,10,10,0.05);
+      transition: all .18s ease;
+      user-select:none;
+      color:#0f172a;
+      font-weight:600;
+    }
+    .box small { display:block; margin-top:6px; font-weight:500; color:var(--muted); font-size:0.9rem; }
+
+    .drop-over {
+      border-color: #16a34a;
+      background: linear-gradient(180deg, #f7fff7, #eefdf0);
+      transform: translateY(-3px);
+      box-shadow: 0 12px 30px rgba(22,163,74,0.08), 0 1px 0 rgba(255,255,255,0.4) inset;
+    }
+
+    /* --- Result card --- */
+    #result {
+      margin-top:18px;
+      display:none; /* keep your inline rule */
+    }
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding:18px 18px;
+      box-shadow: 0 10px 30px rgba(2,6,23,0.06);
+      border: 1px solid rgba(15,23,42,0.04);
+      transition: transform .14s ease;
+    }
+    .card:hover { transform: translateY(-3px); }
+
+    .field {
+      margin:12px 0;
+      display:flex;
+      gap:12px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .field strong { width:150px; color:#0f172a; font-weight:700; }
+    .field span {
+      display:inline-block;
+      padding:8px 10px;
+      border-radius:999px;
+      background:var(--glass);
+      font-family: "SFMono-Regular", Menlo, Monaco, monospace;
+      min-width:120px;
+      text-align:center;
+      box-shadow:0 2px 6px rgba(2,6,23,0.04) inset;
+    }
+
+    /* badges for numeric / boolean fields */
+    #len { background: linear-gradient(180deg,#fff,#f3f4f6); color:#0b1220; font-weight:600; }
+    #score { background: linear-gradient(180deg,#fff,#f8fafc); color:#0b1220; font-weight:700; }
+    #strong {
+      font-weight:800;
+      letter-spacing:0.4px;
+      color:#fff;
+    }
+    /* set green/red depending on content — we'll use attr() fallback styling via classes not available,
+       but we can visually override after JS runs; still provide sensible defaults */
+    #strong[data-yes="true"] { background: linear-gradient(180deg,var(--success), #0f9b3a); box-shadow: 0 6px 18px rgba(22,163,74,0.12); }
+    #strong[data-yes="false"] { background: linear-gradient(180deg,var(--danger), #dc2626); box-shadow: 0 6px 18px rgba(239,68,68,0.12); }
+
+    /* Raw JSON area */
+    pre {
+      background: linear-gradient(180deg,#0f172a06,#ffffff);
+      padding:14px;
+      border-radius:10px;
+      white-space:pre-wrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      box-shadow: 0 8px 20px rgba(2,6,23,0.05);
+      overflow:auto;
+      max-height:300px;
+      margin-top:10px;
+      border:1px solid rgba(15,23,42,0.04);
+    }
+
+    h4 { margin:18px 0 8px 0; }
+
+    /* small responsive tweaks */
+    @media (max-width:560px){
+      .field { flex-direction:column; align-items:flex-start; }
+      .field strong { width:auto; }
+      .controls { flex-direction:column; align-items:stretch; }
+      button#pick { width:100%; }
+    }
+  </style>
+</head>
+<body>
+  <h2>Password info (load local JSON)</h2>
+  <p>Run the C++ program to create <code>password_output.json</code>. Then press <strong>Load JSON</strong> or drag-and-drop the file below.</p>
+
+  <input id="fileInput" type="file" accept=".json" style="display:none ; color:black; font-weight: bold;">
+  <button id="pick">Load JSON</button>
+
+  <div id="drop" class="box" style="margin-top:14px;">
+    Drag &amp; drop <strong>password_output.json</strong> here
+  </div>
+
+  <div id="result" style="margin-top:18px; display:none;">
+    <div class="card">
+      <div class="field"><strong>Entered password:</strong> <span id="pw"></span></div>
+      <div class="field"><strong>Length:</strong> <span id="len"></span></div>
+      <div class="field"><strong>Strength score:</strong> <span id="score"></span></div>
+      <div class="field"><strong>Is strong:</strong> <span id="strong"></span></div>
+
+      <h4>Raw JSON</h4>
+      <pre id="raw"></pre>
+    </div>
+  </div>
+
+  <script>
+    const pick = document.getElementById('pick');
+    const fileInput = document.getElementById('fileInput');
+    const drop = document.getElementById('drop');
+    const res = document.getElementById('result');
+    const pwSpan = document.getElementById('pw');
+    const lenSpan = document.getElementById('len');
+    const scoreSpan = document.getElementById('score');
+    const strongSpan = document.getElementById('strong');
+    const rawPre = document.getElementById('raw');
+
+    pick.addEventListener('click', ()=> fileInput.click());
+    fileInput.addEventListener('change', e => {
+      if (e.target.files.length) readFile(e.target.files[0]);
+    });
+
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drop-over'); });
+    drop.addEventListener('dragleave', e => { drop.classList.remove('drop-over'); });
+    drop.addEventListener('drop', e => {
+      e.preventDefault();
+      drop.classList.remove('drop-over');
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) readFile(f);
+    });
+
+    function readFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const obj = JSON.parse(reader.result);
+          // show fields (guard for missing keys)
+          pwSpan.textContent = obj.password !== undefined ? obj.password : '(no password)';
+          lenSpan.textContent = obj.length !== undefined ? obj.length : '(no length)';
+          scoreSpan.textContent = obj.score !== undefined ? obj.score : '(no score)';
+          strongSpan.textContent = obj.strong !== undefined ? (obj.strong ? 'Yes' : 'No') : '(no strong)';
+          rawPre.textContent = JSON.stringify(obj, null, 2);
+          res.style.display = 'block';
+
+          /* small visual tweak: set data attribute on strong badge so CSS can color it */
+          if (obj.strong === true) {
+            strongSpan.setAttribute('data-yes','true');
+          } else if (obj.strong === false) {
+            strongSpan.setAttribute('data-yes','false');
+          } else {
+            strongSpan.removeAttribute('data-yes');
+            strongSpan.style.background = 'var(--glass)';
+            strongSpan.style.color = 'inherit';
+          }
+        } catch (err) {
+          alert('Failed to parse JSON: ' + err);
+        }
+      };
+      reader.onerror = () => alert('File read error: ' + reader.error);
+      reader.readAsText(file, 'utf-8');
+    }
+  </script>
+</body>
+</html>
